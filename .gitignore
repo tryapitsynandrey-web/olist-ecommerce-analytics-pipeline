@@ -23,3 +23,8 @@ data/processed/
 analysis/figures/*.png
 analysis/figures/*.svg
 analysis/figures/*.pdf
+
+# Editor swap files
+*.swp
+*.swo
+*.swn
