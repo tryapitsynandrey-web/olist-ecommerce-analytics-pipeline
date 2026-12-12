@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import shutil
 import sys
 import urllib.request
 from pathlib import Path
@@ -59,11 +60,14 @@ def download(data_dir: Path) -> None:
             continue
         print(f"downloading {name}")
         partial = target.with_suffix(".part")
-        urllib.request.urlretrieve(MIRROR + name, partial)
-        if sha256_of(partial) != expected:
-            partial.unlink()
-            raise SystemExit(f"checksum mismatch after download: {name}")
-        partial.replace(target)
+        try:
+            with urllib.request.urlopen(MIRROR + name, timeout=60) as response, open(partial, "wb") as out:
+                shutil.copyfileobj(response, out)
+            if sha256_of(partial) != expected:
+                raise SystemExit(f"checksum mismatch after download: {name}")
+            partial.replace(target)
+        finally:
+            partial.unlink(missing_ok=True)
 
 
 def main(argv: list[str] | None = None) -> int:
