@@ -6,7 +6,7 @@ A PostgreSQL model of the public Olist marketplace data (about 99k orders placed
 
 It is a personal portfolio project. The data is Olist's public sample, not a client's.
 
-![Dashboard overview: KPI row for August 2018, monthly GMV and AOV, top categories and states](docs/assets/dashboard-overview.png)
+![Dashboard overview: KPI cards with 12-month sparklines for August 2018, monthly GMV and AOV with a period switch, top categories and states](docs/assets/dashboard-overview.png)
 
 ## What it answers
 
@@ -39,9 +39,17 @@ flowchart LR
 - **GMV** here means item price plus freight on delivered orders, counted in the month the order was placed. Olist publishes no costs, so there is no margin.
 - **On time** means delivered on or before the estimated day shown at purchase (calendar days; the estimate has no time of day). Delivered orders missing either date count in neither the numerator nor the denominator.
 
-![Delivery tab: monthly on-time rate and late-delivery rate by state](docs/assets/dashboard-delivery.png)
+![Delivery tab in dark mode: monthly on-time rate and late-delivery rate by state](docs/assets/dashboard-delivery-dark.png)
 
 More detail: [docs/architecture.md](docs/architecture.md), [docs/metric_definitions.md](docs/metric_definitions.md), [docs/runbook.md](docs/runbook.md).
+
+## The dashboard
+
+- **Overview**: four KPI cards for the latest complete month (change against the month before, 12-month sparkline), monthly GMV and AOV with an All time / 2017 / 2018 switch, top categories and states, and a short list of findings computed from the data.
+- **Delivery**: monthly on-time rate and the ten states with the highest late-delivery rate.
+- **Monthly table**: every purchase month, with a CSV download.
+
+It follows the light or dark setting of the viewer's system. Icons are Google Material Symbols, which ship with Streamlit; the font is Inter from Google Fonts, falling back to the system sans-serif offline. Theme colours live in `.streamlit/config.toml`; the background gradient and card shadow are a small CSS block in `src/ui/style.py`. The Refresh button clears the one-hour query cache.
 
 ## Running it
 
