@@ -3,8 +3,8 @@ PYTHON ?= .venv/bin/python
 .PHONY: setup data db pipeline app test lint
 
 setup:
-	python3 -m venv .venv
-	$(PYTHON) -m pip install -r requirements.txt -r requirements-dev.txt
+	uv venv --python 3.12 .venv
+	uv pip install --python $(PYTHON) -r requirements.txt -r requirements-dev.txt
 
 data:
 	$(PYTHON) scripts/get_data.py --download

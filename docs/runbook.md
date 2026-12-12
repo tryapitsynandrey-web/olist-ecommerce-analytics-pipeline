@@ -5,14 +5,14 @@ How to build the database from scratch, what each step does, and what to do when
 ## Prerequisites
 
 - Docker (for PostgreSQL 15). No local `psql` is needed.
-- Python 3.11 to 3.13.
+- uv (`make setup` creates a Python 3.12 `.venv`), or Python 3.11 to 3.13 with pip.
 - The eight Olist CSVs in `data/raw/olist/` (see step 2).
 
 ## 1. Environment
 
 ```bash
 cp .env.example .env          # optional; the defaults match compose.yaml
-make setup                    # .venv with requirements.txt and requirements-dev.txt
+make setup                    # uv: .venv (Python 3.12) with requirements.txt and requirements-dev.txt
 ```
 
 If port 5432 is taken on your machine, set `DB_PORT` in `.env`; compose and the Python code both read it.
