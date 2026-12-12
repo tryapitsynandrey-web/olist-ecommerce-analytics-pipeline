@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from src.core.metrics import add_ratios, complete_months, kpi_snapshot, overall_on_time_rate, pct_change
-from src.ui.dashboard import findings
+from src.ui.dashboard import ALL_TIME, findings, months_for_period, periods
 
 
 def _monthly(rows):
@@ -95,3 +95,22 @@ def test_findings_are_empty_without_complete_months():
         columns=["customer_state", "delivered_orders", "gmv", "deliveries_with_dates", "late_deliveries"]
     )
     assert findings(MONTHLY.iloc[[3]], empty, states) == []
+
+
+def test_periods_skip_years_with_too_few_complete_months():
+    frame = _monthly(
+        [
+            ["2016-10-01", 265, 260, 46_000.0, 260, 250],
+            ["2017-01-01", 750, 740, 127_000.0, 740, 700],
+            ["2017-02-01", 1650, 1600, 271_000.0, 1600, 1500],
+            ["2017-03-01", 2500, 2450, 414_000.0, 2450, 2300],
+        ]
+    )
+    assert periods(frame) == [ALL_TIME, "2017"]
+
+
+def test_months_for_period_filters_one_year_and_keeps_ratios():
+    only_2018 = months_for_period(MONTHLY, "2018")
+    assert list(only_2018["purchase_month"].dt.month) == [6, 7, 8]
+    assert only_2018["aov"].iloc[0] == pytest.approx(1_000_000 / 6100)
+    assert len(months_for_period(MONTHLY, ALL_TIME)) == 3

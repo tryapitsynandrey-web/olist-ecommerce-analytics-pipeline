@@ -8,36 +8,40 @@ from src.ui.dashboard import (
     findings,
     render_breakdowns,
     render_delivery,
+    render_findings,
+    render_header,
     render_kpis,
     render_monthly_table,
     render_trends,
 )
+from src.ui.style import apply_style
 
-st.set_page_config(page_title="Olist e-commerce analytics", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(
+    page_title="Olist e-commerce analytics",
+    page_icon=":material/monitoring:",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
 
 
 def main() -> None:
-    st.title("Olist e-commerce analytics")
-    st.caption(
-        "Public Olist dataset (Brazil, orders from September 2016 to October 2018), loaded into PostgreSQL. "
-        "GMV is item price plus freight on delivered orders, counted in the month the order was placed."
-    )
+    apply_style()
+    render_header(on_refresh=load_dashboard_data.clear)
 
     try:
         data = load_dashboard_data()
     except DataUnavailable as exc:
-        st.error(str(exc))
+        st.error(str(exc), icon=":material/database_off:")
         st.stop()
 
-    overview, delivery, table = st.tabs(["Overview", "Delivery", "Monthly table"])
+    overview, delivery, table = st.tabs(
+        [":material/dashboard: Overview", ":material/local_shipping: Delivery", ":material/table_chart: Monthly table"]
+    )
     with overview:
-        render_kpis(kpi_snapshot(data.monthly))
+        render_kpis(kpi_snapshot(data.monthly), data.monthly)
         render_trends(data.monthly)
         render_breakdowns(data.categories, data.states)
-        lines = findings(data.monthly, data.categories, data.states)
-        if lines:
-            st.markdown("**What the data shows**")
-            st.markdown("\n".join(f"- {line}" for line in lines))
+        render_findings(findings(data.monthly, data.categories, data.states))
     with delivery:
         render_delivery(data.monthly, data.states)
     with table:

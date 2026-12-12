@@ -1,6 +1,27 @@
 [theme]
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap, sans-serif"
+baseRadius = "large"
+buttonRadius = "full"
+showWidgetBorder = true
+headingFontWeights = [700, 650, 600, 600, 600, 600]
+metricValueFontWeight = 650
+chartCategoricalColors = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9"]
+
+[theme.light]
 primaryColor = "#1b64be"
-font = "sans serif"
+backgroundColor = "#f5f7fb"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#0f172a"
+borderColor = "#dfe5ee"
+linkColor = "#1b64be"
+
+[theme.dark]
+primaryColor = "#7cb4ff"
+backgroundColor = "#0b1120"
+secondaryBackgroundColor = "#141c2f"
+textColor = "#e5e9f0"
+borderColor = "#26314a"
+linkColor = "#7cb4ff"
 
 [browser]
 gatherUsageStats = false
