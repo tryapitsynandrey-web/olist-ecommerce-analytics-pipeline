@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from analysis.utils.sql_loader import get_sql_path, load_queries
+from src.core.data_provider import schema_ready
 from src.core.metrics import kpi_snapshot
 from src.pipeline.run import EXIT_MISSING_DATA, EXIT_OK, EXIT_QUALITY_FAILED, run_pipeline
 from tests.conftest import TABLES, write_dataset
@@ -85,3 +86,9 @@ def test_missing_csv_stops_before_any_write(scratch_db, dataset):
     with scratch_db.cursor() as cursor:
         cursor.execute("SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = 'olist'")
         assert cursor.fetchone()[0] == 0
+
+
+def test_dashboard_sees_an_empty_database_as_not_built(scratch_db, dataset):
+    assert schema_ready(scratch_db) is False
+    run_pipeline(scratch_db, dataset, echo=_quiet)
+    assert schema_ready(scratch_db) is True

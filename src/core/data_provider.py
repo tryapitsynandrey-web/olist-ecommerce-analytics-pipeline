@@ -26,6 +26,13 @@ class DashboardData:
     states: pd.DataFrame
 
 
+def schema_ready(conn) -> bool:
+    """schema_ready — True once the pipeline has created the views the dashboard reads."""
+    with conn.cursor() as cursor:
+        cursor.execute("SELECT to_regclass('olist.vw_order_fact') IS NOT NULL")
+        return cursor.fetchone()[0]
+
+
 @st.cache_data(ttl=3600, show_spinner="Loading data from PostgreSQL")
 def load_dashboard_data() -> DashboardData:
     """load_dashboard_data — the three dashboard frames, or DataUnavailable with a readable reason."""
@@ -39,14 +46,14 @@ def load_dashboard_data() -> DashboardData:
             "Start it with `docker compose up -d --wait`."
         ) from exc
     try:
+        if not schema_ready(conn):
+            raise DataUnavailable("The olist schema is empty. Build it with `python -m src.pipeline`.")
         with warnings.catch_warnings():
             # pandas warns about raw DBAPI connections; psycopg2 works for read_sql.
             warnings.simplefilter("ignore", UserWarning)
             monthly = pd.read_sql(monthly_sql, conn, parse_dates=["purchase_month"])
             categories = pd.read_sql(category_sql, conn)
             states = pd.read_sql(state_sql, conn)
-    except psycopg2.errors.UndefinedTable as exc:
-        raise DataUnavailable("The olist schema is empty. Build it with `python -m src.pipeline`.") from exc
     finally:
         conn.close()
     return DashboardData(monthly, categories, states)
