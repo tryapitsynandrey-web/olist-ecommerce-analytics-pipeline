@@ -8,10 +8,10 @@ are syntactically valid Python. Exits with code 1 if any notebook fails.
 Run from the repository root:
     python scripts/validate_notebooks.py
 """
-from pathlib import Path
-import json
 import ast
+import json
 import sys
+from pathlib import Path
 
 REQUIRED_SECTIONS = [
     "Key Findings",
