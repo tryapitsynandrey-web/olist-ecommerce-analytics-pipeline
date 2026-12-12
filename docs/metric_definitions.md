@@ -35,7 +35,7 @@ This document curates the central business intelligence metrics utilized through
 
 ### Delayed Rate (%)
 *   **Business Definition:** The percentage of delivered orders that arrived at the customer's physical location *after* the estimated delivery date communicated at checkout.
-*   **SQL Logic:** `COUNT(*) FILTER (WHERE is_delayed)::DECIMAL / NULLIF(COUNT(*), 0)` where `is_delayed` is `order_delivered_customer_date > order_estimated_delivery_date`. (`sql/analysis/03_delivery_sla_performance.sql` via `vw_delivery_sla_metrics`)
+*   **SQL Logic:** `COUNT(*) FILTER (WHERE is_delayed)::DECIMAL / NULLIF(COUNT(is_delayed), 0)` where `is_delayed` compares calendar days, `order_delivered_customer_date::date > order_estimated_delivery_date::date` (the estimate is stored as midnight, so a timestamp comparison would count same-day deliveries as late), and is NULL when either date is missing. (`sql/analysis/03_delivery_sla_performance.sql` via `vw_delivery_sla_metrics`)
 *   **Caveats:** Excludes orders that are still currently in transit or were canceled. It only grades fully completed lifecycle transactions.
 
 ### Actual Delivery Days

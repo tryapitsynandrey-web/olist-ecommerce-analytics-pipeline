@@ -17,6 +17,7 @@ SELECT
 FROM olist.order_reviews r
 JOIN olist.vw_delivery_sla_metrics d ON r.order_id = d.order_id
 WHERE d.order_status = 'delivered'
+  AND d.is_delayed IS NOT NULL
 GROUP BY CASE WHEN d.is_delayed THEN 'Delayed' ELSE 'On-Time' END;
 
 -- 3. Bottom 10 Product Categories by Review Score (Min 50 orders)
