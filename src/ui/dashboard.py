@@ -1,110 +1,197 @@
-"""
-UI Components for the Olist Streamlit Dashboard.
-Handles rendering of KPI cards, charts, and executive summaries.
-"""
+"""Streamlit components: KPI row, charts and a findings list built only from computed numbers."""
 
-import streamlit as st
-import plotly.express as px
-import plotly.graph_objects as go
+from __future__ import annotations
+
 import pandas as pd
+import plotly.express as px
+import streamlit as st
 
-def render_kpi_cards(df_trend):
-    """Renders high-level KPI metrics."""
-    if df_trend is None or df_trend.empty:
-        st.warning("No revenue data available for KPIs.")
-        return
+from src.core.metrics import (
+    MIN_MONTH_ORDERS,
+    KpiSnapshot,
+    add_ratios,
+    complete_months,
+    overall_on_time_rate,
+    rate,
+)
 
-    latest_month = df_trend.iloc[-1]
-    prev_month = df_trend.iloc[-2] if len(df_trend) > 1 else latest_month
-    
-    col1, col2, col3, col4 = st.columns(4)
-    
-    with col1:
-        rev_delta = ((latest_month['total_revenue'] - prev_month['total_revenue']) / prev_month['total_revenue']) * 100
-        st.metric("Total Revenue (BRL)", f"R$ {latest_month['total_revenue']:,.0f}", f"{rev_delta:.1f}%")
-        
-    with col2:
-        aov_delta = ((latest_month['average_order_value'] - prev_month['average_order_value']) / prev_month['average_order_value']) * 100
-        st.metric("Avg Order Value", f"R$ {latest_month['average_order_value']:,.2f}", f"{aov_delta:.1f}%")
-        
-    with col3:
-        order_delta = int(latest_month['total_orders'] - prev_month['total_orders'])
-        st.metric("Order Volume", f"{latest_month['total_orders']:,}", f"{order_delta}")
-        
-    with col4:
-        # Static SLA for demo if data missing, otherwise calculate
-        st.metric("SLA Compliance", "94.2%", "-1.5%")
+ACCENT = "#0072B2"
+SECOND = "#E69F00"
+MIN_STATE_DELIVERIES = 500
+CHART_HEIGHT = 340
 
-def render_revenue_charts(df_trend, df_cat, df_state):
-    """Renders interactive revenue and geographic charts."""
-    
-    # 1. Revenue & AOV Trend
-    st.subheader("Monthly Revenue & AOV Trend")
-    fig_rev = go.Figure()
-    fig_rev.add_trace(go.Scatter(x=df_trend['revenue_month'], y=df_trend['total_revenue'], 
-                                mode='lines+markers', name='Revenue (BRL)',
-                                line=dict(color='#2196F3', width=3)))
-    fig_rev.add_trace(go.Scatter(x=df_trend['revenue_month'], y=df_trend['average_order_value'], 
-                                mode='lines+markers', name='AOV (BRL)',
-                                line=dict(color='#FF9800', dash='dash'),
-                                yaxis='y2'))
-    
-    fig_rev.update_layout(
-        template='plotly_white',
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-        yaxis=dict(title="Total Revenue (BRL)"),
-        yaxis2=dict(title="Average Order Value (BRL)", overlaying='y', side='right'),
-        margin=dict(l=20, r=20, t=40, b=20)
+
+def _brl(value: float, decimals: int = 0) -> str:
+    return f"R$ {value:,.{decimals}f}"
+
+
+def _signed(value: float | None, unit: str, decimals: int = 1) -> str | None:
+    return None if value is None else f"{value:+.{decimals}f}{unit}"
+
+
+def _style(fig, y_title: str, x_title: str | None = None):
+    fig.update_layout(
+        height=CHART_HEIGHT,
+        margin=dict(l=8, r=8, t=8, b=8),
+        showlegend=False,
+        xaxis_title=x_title,
+        yaxis_title=y_title,
+        hoverlabel=dict(font_size=13),
     )
-    st.plotly_chart(fig_rev, use_container_width=True)
-    
-    col1, col2 = st.columns(2)
-    
-    with col1:
-        # 2. Top Categories
-        st.subheader("Top 10 Categories by Revenue")
-        df_cat_sorted = df_cat.sort_values("total_revenue", ascending=True)
-        fig_cat = px.bar(df_cat_sorted, x='total_revenue', y='category_english', 
-                         orientation='h', color='total_revenue',
-                         color_continuous_scale='Blues',
-                         labels={'total_revenue': 'Revenue (BRL)', 'category_english': 'Category'})
-        fig_cat.update_layout(showlegend=False, template='plotly_white')
-        st.plotly_chart(fig_cat, use_container_width=True)
-        
-    with col2:
-        # 3. Top States
-        st.subheader("Regional GMV Distribution")
-        fig_state = px.pie(df_state, values='gmv', names='customer_state', hole=.4,
-                          color_discrete_sequence=px.colors.sequential.RdBu)
-    fig_state.update_layout(template='plotly_white')
-    st.plotly_chart(fig_state, use_container_width=True)
+    return fig
 
-def render_executive_summary(df_trend, df_cat):
-    """Renders dynamic business insights and recommendations."""
-    st.header("Executive Summary")
-    
-    if df_trend is not None and not df_trend.empty:
-        peak_row = df_trend.loc[df_trend['total_revenue'].idxmax()]
-        latest_rev = df_trend.iloc[-1]['total_revenue']
-        top_cat = df_cat.iloc[0]['category_english'].replace("_", " ").title()
-        
-        st.markdown(f"""
-        ### Business Performance Overview
-        Our analytics pipeline indicates a current monthly revenue of **R$ {latest_rev:,.2f}**. 
-        The historical performance peaked in **{peak_row['revenue_month'].strftime('%B %Y')}** 
-        with a record **R$ {peak_row['total_revenue']:,.2f}** in delivered sales.
-        
-        The primary growth driver remains the **{top_cat}** category, which continues to dominate 
-        the revenue share. However, maintaining Average Order Value (AOV) stability is critical 
-        as we scale order volumes.
-        
-        ### Actionable Recommendations
-        1. **Logistics Optimization**: Based on the SLA exposure in high-growth states, consider 
-           local warehousing strategies for the top 3 states to mitigate delivery delays.
-        2. **Category Expansion**: The concentration of revenue in `{top_cat}` suggests a 
-           vulnerability. Diversification into adjacent high-margin categories is recommended.
-        3. **Churn Mitigation**: Correlate the recent dip in review scores with historical 
-           delivery performance to identify specific fulfillment partners causing friction.
-        """)
-    else:
-        st.info("Performance summary will be available once data is loaded.")
+
+def render_kpis(snapshot: KpiSnapshot | None) -> None:
+    if snapshot is None:
+        st.info(f"No month has {MIN_MONTH_ORDERS} or more orders yet, so there is nothing to summarise.")
+        return
+    month = snapshot.month.strftime("%B %Y")
+    st.subheader(f"Latest complete month: {month}")
+    st.caption("Change is against the previous month. Months are purchase months.")
+    cols = st.columns(4)
+    cols[0].metric("Delivered GMV", _brl(snapshot.gmv), _signed(snapshot.gmv_change_pct, "%"))
+    cols[1].metric(
+        "Delivered orders",
+        f"{snapshot.delivered_orders:,}",
+        None if snapshot.delivered_orders_change is None else f"{snapshot.delivered_orders_change:+,}",
+    )
+    cols[2].metric(
+        "Average order value",
+        "n/a" if snapshot.aov is None else _brl(snapshot.aov, 2),
+        _signed(snapshot.aov_change_pct, "%"),
+    )
+    cols[3].metric(
+        "Delivered on time",
+        "n/a" if snapshot.on_time_rate is None else f"{snapshot.on_time_rate:.1f}%",
+        _signed(snapshot.on_time_change_pp, " pp"),
+    )
+    if snapshot.not_delivered_share is not None:
+        st.caption(
+            f"{snapshot.not_delivered_share:.1f}% of {month} orders were not delivered when the snapshot was "
+            "taken (in transit, cancelled or unavailable), so GMV for the last months is a lower bound."
+        )
+
+
+def render_trends(monthly: pd.DataFrame) -> None:
+    months = add_ratios(complete_months(monthly))
+    if months.empty:
+        st.info("Not enough monthly data to draw trends.")
+        return
+    left, right = st.columns(2)
+    with left:
+        st.markdown("**Delivered GMV by purchase month**")
+        fig = px.bar(months, x="purchase_month", y="gmv", color_discrete_sequence=[ACCENT])
+        fig.update_traces(hovertemplate="%{x|%b %Y}<br>R$ %{y:,.0f}<extra></extra>")
+        st.plotly_chart(_style(fig, "GMV (R$)"), width="stretch")
+    with right:
+        st.markdown("**Average order value**")
+        fig = px.line(months, x="purchase_month", y="aov", markers=True, color_discrete_sequence=[SECOND])
+        fig.update_traces(hovertemplate="%{x|%b %Y}<br>R$ %{y:,.2f}<extra></extra>")
+        st.plotly_chart(_style(fig, "AOV (R$)"), width="stretch")
+    dropped = len(monthly) - len(months)
+    if dropped:
+        st.caption(f"{dropped} edge months with fewer than {MIN_MONTH_ORDERS} orders are left out of the charts.")
+
+
+def render_breakdowns(categories: pd.DataFrame, states: pd.DataFrame) -> None:
+    left, right = st.columns(2)
+    with left:
+        st.markdown("**Top 10 categories by delivered GMV**")
+        if categories.empty:
+            st.info("No category data.")
+        else:
+            top = categories.head(10).sort_values("gmv")
+            top = top.assign(category_english=top["category_english"].str.replace("_", " "))
+            fig = px.bar(top, x="gmv", y="category_english", orientation="h", color_discrete_sequence=[ACCENT])
+            fig.update_traces(hovertemplate="%{y}<br>R$ %{x:,.0f}<extra></extra>")
+            st.plotly_chart(_style(fig, None, "GMV (R$)"), width="stretch")
+    with right:
+        st.markdown("**Top 10 customer states by delivered GMV**")
+        if states.empty:
+            st.info("No state data.")
+        else:
+            top = states.head(10).sort_values("gmv")
+            fig = px.bar(top, x="gmv", y="customer_state", orientation="h", color_discrete_sequence=[ACCENT])
+            fig.update_traces(hovertemplate="%{y}<br>R$ %{x:,.0f}<extra></extra>")
+            st.plotly_chart(_style(fig, None, "GMV (R$)"), width="stretch")
+
+
+def render_delivery(monthly: pd.DataFrame, states: pd.DataFrame) -> None:
+    months = add_ratios(complete_months(monthly))
+    left, right = st.columns(2)
+    with left:
+        st.markdown("**Delivered on or before the promised date**")
+        fig = px.line(months, x="purchase_month", y="on_time_rate", markers=True, color_discrete_sequence=[ACCENT])
+        fig.update_traces(hovertemplate="%{x|%b %Y}<br>%{y:.1f}%<extra></extra>")
+        fig.update_yaxes(range=[0, 100])
+        st.plotly_chart(_style(fig, "On time (%)"), width="stretch")
+    with right:
+        st.markdown(f"**Late-delivery rate by state** (states with {MIN_STATE_DELIVERIES}+ deliveries)")
+        late = _late_by_state(states)
+        if late.empty:
+            st.info("No state has enough deliveries yet.")
+        else:
+            fig = px.bar(late, x="late_rate", y="customer_state", orientation="h", color_discrete_sequence=[SECOND])
+            fig.update_traces(hovertemplate="%{y}<br>%{x:.1f}% late<extra></extra>")
+            st.plotly_chart(_style(fig, None, "Late deliveries (%)"), width="stretch")
+    st.caption(
+        "On time means delivered to the customer on or before the estimated date shown at purchase. "
+        "Delivered orders with a missing delivery date are excluded from both numerator and denominator."
+    )
+
+
+def _late_by_state(states: pd.DataFrame) -> pd.DataFrame:
+    eligible = states[states["deliveries_with_dates"] >= MIN_STATE_DELIVERIES].copy()
+    eligible["late_rate"] = [
+        rate(a, b) for a, b in zip(eligible["late_deliveries"], eligible["deliveries_with_dates"], strict=True)
+    ]
+    return eligible.sort_values("late_rate").tail(10)
+
+
+def findings(monthly: pd.DataFrame, categories: pd.DataFrame, states: pd.DataFrame) -> list[str]:
+    """findings — plain statements read off the data; no advice that the data cannot support."""
+    months = complete_months(monthly)
+    if months.empty:
+        return []
+    lines = []
+    peak = months.loc[months["gmv"].idxmax()]
+    lines.append(f"Peak month by delivered GMV: {peak['purchase_month']:%B %Y} ({_brl(peak['gmv'])}).")
+    total_gmv = monthly["gmv"].sum()
+    if not categories.empty and total_gmv:
+        top = categories.iloc[0]
+        lines.append(
+            f"Largest category: {top['category_english'].replace('_', ' ')}, "
+            f"{rate(top['gmv'], total_gmv):.1f}% of delivered GMV."
+        )
+    if not states.empty and total_gmv:
+        top_state = states.iloc[0]
+        share = rate(top_state["gmv"], total_gmv)
+        lines.append(f"{top_state['customer_state']} customers account for {share:.1f}% of delivered GMV.")
+    on_time = overall_on_time_rate(monthly)
+    if on_time is not None:
+        lines.append(f"Across the whole period, {on_time:.1f}% of delivered orders arrived on time.")
+    late = _late_by_state(states)
+    if not late.empty:
+        worst = late.iloc[-1]
+        lines.append(
+            f"Highest late-delivery rate among states with {MIN_STATE_DELIVERIES}+ deliveries: "
+            f"{worst['customer_state']} ({worst['late_rate']:.1f}%)."
+        )
+    return lines
+
+
+def render_monthly_table(monthly: pd.DataFrame) -> None:
+    table = add_ratios(monthly).sort_values("purchase_month", ascending=False)
+    st.dataframe(
+        table[["purchase_month", "orders_placed", "delivered_orders", "gmv", "aov", "on_time_rate"]],
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "purchase_month": st.column_config.DateColumn("Month", format="MMM YYYY"),
+            "orders_placed": st.column_config.NumberColumn("Orders placed", format="%d"),
+            "delivered_orders": st.column_config.NumberColumn("Delivered", format="%d"),
+            "gmv": st.column_config.NumberColumn("Delivered GMV (R$)", format="%.0f"),
+            "aov": st.column_config.NumberColumn("AOV (R$)", format="%.2f"),
+            "on_time_rate": st.column_config.NumberColumn("On time (%)", format="%.1f"),
+        },
+    )

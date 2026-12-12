@@ -1,67 +1,52 @@
-"""
-Data provider layer for the Olist Streamlit application.
-Handles SQL execution and Streamlit-side caching.
-Uses the existing analysis.utils.sql_loader for proven SQL parsing.
-"""
+"""Data access for the dashboard: runs sql/analysis/06_dashboard_inputs.sql and caches the frames."""
 
-import sys
-import os
-from pathlib import Path
+from __future__ import annotations
+
+import warnings
+from dataclasses import dataclass
 
 import pandas as pd
+import psycopg2
 import streamlit as st
 
-# Ensure repo root is on sys.path so analysis.utils imports work
-REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-
 from analysis.utils.sql_loader import get_sql_path, load_queries
-from src.core.db_client import get_connection
+from src.core.config import connection_params
+
+DASHBOARD_SQL = "sql/analysis/06_dashboard_inputs.sql"
 
 
-@st.cache_data(ttl=3600)
-def get_revenue_metrics():
-    """Fetches monthly revenue, order volume, and AOV."""
-    conn = get_connection()
-    if not conn:
-        return None, None, None
-
-    queries = load_queries(get_sql_path("sql/analysis/01_revenue_and_aov_behavior.sql"))
-
-    df_trend = pd.read_sql(queries[0], conn)
-    df_trend["revenue_month"] = pd.to_datetime(df_trend["revenue_month"])
-
-    df_cat = pd.read_sql(queries[1], conn)
-    df_state = pd.read_sql(queries[2], conn)
-
-    return df_trend, df_cat, df_state
+class DataUnavailable(Exception):
+    """DataUnavailable — the database is unreachable or the pipeline has not been run."""
 
 
-@st.cache_data(ttl=3600)
-def get_logistics_metrics():
-    """Fetches delivery SLA metrics."""
-    conn = get_connection()
-    if not conn:
-        return None
+@dataclass(frozen=True)
+class DashboardData:
+    monthly: pd.DataFrame
+    categories: pd.DataFrame
+    states: pd.DataFrame
 
+
+@st.cache_data(ttl=3600, show_spinner="Loading data from PostgreSQL")
+def load_dashboard_data() -> DashboardData:
+    """load_dashboard_data — the three dashboard frames, or DataUnavailable with a readable reason."""
+    monthly_sql, category_sql, state_sql = load_queries(get_sql_path(DASHBOARD_SQL))
+    params = connection_params()
     try:
-        queries = load_queries(get_sql_path("sql/analysis/03_delivery_sla_performance.sql"))
-        return pd.read_sql(queries[0], conn)
-    except Exception:
-        return None
-
-
-@st.cache_data(ttl=3600)
-def get_customer_satisfaction():
-    """Fetches review score driver data."""
-    conn = get_connection()
-    if not conn:
-        return None
-
+        conn = psycopg2.connect(**params, connect_timeout=5)
+    except psycopg2.OperationalError as exc:
+        raise DataUnavailable(
+            f"Cannot reach PostgreSQL at {params['host']}:{params['port']}/{params['dbname']}. "
+            "Start it with `docker compose up -d --wait`."
+        ) from exc
     try:
-        queries = load_queries(get_sql_path("sql/analysis/04_review_score_drivers.sql"))
-        return pd.read_sql(queries[0], conn)
-    except Exception:
-        return None
-
+        with warnings.catch_warnings():
+            # pandas warns about raw DBAPI connections; psycopg2 works for read_sql.
+            warnings.simplefilter("ignore", UserWarning)
+            monthly = pd.read_sql(monthly_sql, conn, parse_dates=["purchase_month"])
+            categories = pd.read_sql(category_sql, conn)
+            states = pd.read_sql(state_sql, conn)
+    except psycopg2.errors.UndefinedTable as exc:
+        raise DataUnavailable("The olist schema is empty. Build it with `python -m src.pipeline`.") from exc
+    finally:
+        conn.close()
+    return DashboardData(monthly, categories, states)
