@@ -1,101 +1,83 @@
-# Pipeline Runbook
+# Runbook
 
-Step-by-step instructions for initialising the Olist analytics environment from a clean state.
-
-> **Quick version:** From the repository root, run `./scripts/run_pipeline.sh` to execute steps 2–5 automatically.
-
----
+How to build the database from scratch, what each step does, and what to do when it fails.
 
 ## Prerequisites
 
-| Requirement | Notes |
+- Docker (for PostgreSQL 15). No local `psql` is needed.
+- Python 3.11 to 3.13.
+- The eight Olist CSVs in `data/raw/olist/` (see step 2).
+
+## 1. Environment
+
+```bash
+cp .env.example .env          # optional; the defaults match compose.yaml
+make setup                    # .venv with requirements.txt and requirements-dev.txt
+```
+
+If port 5432 is taken on your machine, set `DB_PORT` in `.env`; compose and the Python code both read it.
+
+## 2. Data
+
+Download `olistbr/brazilian-ecommerce` from Kaggle and unzip it into `data/raw/olist/`, then check it:
+
+```bash
+python scripts/get_data.py --verify
+```
+
+Without a Kaggle account, `make data` (`get_data.py --download`) fetches the same files from a public Hugging Face copy pinned to one commit. Files are accepted only if their SHA-256 matches the values in `scripts/get_data.py`. The geolocation file is not used.
+
+## 3. Database
+
+```bash
+make db                       # docker compose up -d --wait
+```
+
+## 4. Pipeline
+
+```bash
+make pipeline                 # python -m src.pipeline
+```
+
+The run is one transaction:
+
+| Step | Files |
 |---|---|
-| Docker | Used to run the PostgreSQL instance |
-| Python ≥ 3.10 | Required by the notebook layer |
-| Raw CSV files | Place the Olist dataset files inside `data/raw/olist/` |
+| Schema and tables (drops and recreates them) | `sql/ddl/01_create_schema.sql`, `sql/ddl/02_create_tables.sql` |
+| Load | `COPY ... FROM STDIN` built from the `\copy` lines in `sql/load/01_bulk_insert_data.sql` |
+| Data-quality gate | every numbered query in `sql/tests/*.sql`; each returns the rows that break a rule |
+| Keys, foreign keys, indexes | `sql/ddl/03_add_constraints.sql` |
+| Views | `sql/views/*.sql` |
 
----
+The quality gate runs before the keys are added, so a duplicate or an orphan shows up as a named failed check with sample rows rather than as a constraint error.
 
-## Step 1 — Configure your environment
+Exit codes: `0` built, `1` a quality check failed, `2` an input CSV is missing, `3` PostgreSQL is not reachable. On `1` the transaction is rolled back and the previous load stays as it was. On `2` nothing is written.
 
-Copy the environment template and fill in your credentials:
+The load file still works with plain `psql` from the repository root (`psql -f sql/load/01_bulk_insert_data.sql`), because its paths are relative.
 
-```bash
-cp analysis/.env.example analysis/.env
-# Edit analysis/.env if your credentials differ from the defaults (postgres/postgres)
-```
-
----
-
-## Step 2 — Start the PostgreSQL container
+## 5. Dashboard and notebooks
 
 ```bash
-docker run \
-  --name olist_pg \
-  -e POSTGRES_USER=postgres \
-  -e POSTGRES_PASSWORD=postgres \
-  -e POSTGRES_DB=olist \
-  -p 5432:5432 \
-  -d postgres:15-alpine
+make app                      # streamlit run src/main.py
+jupyter lab analysis/notebooks
 ```
 
-Wait approximately 5 seconds for the container to be ready before proceeding.
+The saved notebook outputs predate two fixes to `is_delayed` (NULL when a date is missing; calendar-day comparison), so their delivery percentages differ slightly from a fresh run.
 
----
-
-## Step 3 — Install Python dependencies
+## Tests
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate    # On Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+make lint
+make test
 ```
 
----
+The database tests create and drop a throwaway database on the server from `.env`. They are skipped when PostgreSQL is not reachable, unless `REQUIRE_DB=1` is set (CI sets it).
 
-## Step 4 — Run the full initialisation pipeline
+## Troubleshooting
 
-```bash
-./scripts/run_pipeline.sh
-```
-
-This script executes the following SQL files in dependency order:
-
-| Stage | File |
+| Symptom | Cause and fix |
 |---|---|
-| Schema | `sql/ddl/01_create_schema.sql` |
-| Tables | `sql/ddl/02_create_tables.sql` |
-| Data Load | `sql/load/01_bulk_insert_data.sql` |
-| Constraints | `sql/ddl/03_add_constraints.sql` |
-| Quality Test 1 | `sql/tests/01_validation_nulls_and_duplicates.sql` |
-| Quality Test 2 | `sql/tests/02_validation_referential_integrity.sql` |
-| Quality Test 3 | `sql/tests/03_validation_metric_sanity.sql` |
-| View | `sql/views/01_vw_order_fact.sql` |
-| View | `sql/views/02_vw_item_fact.sql` |
-| View | `sql/views/03_vw_customer_monthly_metrics.sql` |
-| View | `sql/views/04_vw_delivery_sla_metrics.sql` |
-
-If any quality test assertion fails, the script exits immediately — no downstream analysis will run on corrupted data.
-
----
-
-## Step 5 — Run the analytics notebooks
-
-```bash
-jupyter notebook analysis/notebooks/
-```
-
-Open each notebook in order and run all cells. Rendered charts are saved to `analysis/figures/`.
-
----
-
-## Manual execution (alternative to the shell script)
-
-If you prefer to run the SQL files yourself, connect to the database first:
-
-```bash
-export PGPASSWORD=postgres
-psql -h localhost -p 5432 -U postgres -d olist
-```
-
-Then execute each file in the order listed in step 4 above using `\i <file>` from the `psql` prompt.
+| `Cannot connect to PostgreSQL` | The container is not up or `DB_PORT` differs. `docker compose ps`, then check `.env`. |
+| `Missing input files` | Step 2 was skipped or the files sit in a sub-folder. They must be directly in `data/raw/olist/`. |
+| `FAIL (n rows)` on a check | The sample rows under the check show the offending keys. Fix or replace the source file and rerun. |
+| Dashboard says the schema is empty | Run `make pipeline` against the same database the app points at. |
