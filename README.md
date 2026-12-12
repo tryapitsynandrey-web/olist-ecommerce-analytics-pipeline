@@ -49,7 +49,7 @@ More detail: [docs/architecture.md](docs/architecture.md), [docs/metric_definiti
 - **Delivery**: monthly on-time rate and the ten states with the highest late-delivery rate.
 - **Monthly table**: every purchase month, with a CSV download.
 
-It follows the light or dark setting of the viewer's system. Icons are Google Material Symbols, which ship with Streamlit; the font is Inter from Google Fonts, falling back to the system sans-serif offline. Theme colours live in `.streamlit/config.toml`; the background gradient and card shadow are a small CSS block in `src/ui/style.py`. The Refresh button clears the one-hour query cache.
+It starts in the light or dark theme of the viewer's system, and the theme can be switched in the app menu. Icons are Google Material Symbols, which ship with Streamlit; the font is Inter from Google Fonts, falling back to the system sans-serif offline. Theme colours live in `.streamlit/config.toml`; the background gradient and card shadow are a small CSS block in `src/ui/style.py`. The Refresh button clears the one-hour query cache.
 
 ## Running it
 
