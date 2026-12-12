@@ -22,7 +22,7 @@ If port 5432 is taken on your machine, set `DB_PORT` in `.env`; compose and the 
 Download `olistbr/brazilian-ecommerce` from Kaggle and unzip it into `data/raw/olist/`, then check it:
 
 ```bash
-python scripts/get_data.py --verify
+.venv/bin/python scripts/get_data.py --verify
 ```
 
 Without a Kaggle account, `make data` (`get_data.py --download`) fetches the same files from a public Hugging Face copy pinned to one commit. Files are accepted only if their SHA-256 matches the values in `scripts/get_data.py`. The geolocation file is not used.

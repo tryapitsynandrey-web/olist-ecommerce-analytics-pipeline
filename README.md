@@ -18,7 +18,7 @@ It is a personal portfolio project. The data is Olist's public sample, not a cli
 | Do late deliveries get worse reviews? | `sql/analysis/04_review_score_drivers.sql` |
 | Which payment types dominate, and which get cancelled? | `sql/analysis/05_payment_type_behavior.sql` |
 
-On the full dataset: delivered GMV peaked in November 2017 at R$ 1.15M, São Paulo customers account for 37.4% of delivered GMV, and 93.2% of delivered orders with a recorded delivery date arrived on or before the day promised at purchase. Among states with at least 500 such deliveries, Maranhão (MA) is the latest, 17.4%. The dashboard computes these from the database (query results are cached for an hour).
+On the full dataset: delivered GMV peaked in November 2017 at R$ 1.15M, São Paulo customers account for 37.4% of delivered GMV, and 93.2% of delivered orders with both a delivery date and an estimated date arrived on or before the promised day. Among states with at least 500 such deliveries, Maranhão (MA) has the highest late-delivery rate, 17.4%. The dashboard computes these from the database (query results are cached for an hour).
 
 ## How it works
 
@@ -37,7 +37,7 @@ flowchart LR
 - **Quality gate.** Each query in `sql/tests/` returns the rows that break one rule: duplicate keys, missing ids, orphaned foreign keys, negative prices or payments, deliveries before purchase, review scores outside 1-5. The gate runs before the keys are added, so a duplicate shows up as a named failure with sample rows. Any failure rolls the whole rebuild back.
 - **Views** hold the business logic once: order-grain GMV, item-grain categories in English, customer-month spend, delivery days and lateness.
 - **GMV** here means item price plus freight on delivered orders, counted in the month the order was placed. Olist publishes no costs, so there is no margin.
-- **On time** means delivered on or before the estimated day shown at purchase (calendar days; the estimate has no time of day). Delivered orders without a delivery date count in neither the numerator nor the denominator.
+- **On time** means delivered on or before the estimated day shown at purchase (calendar days; the estimate has no time of day). Delivered orders missing either date count in neither the numerator nor the denominator.
 
 ![Delivery tab: monthly on-time rate and late-delivery rate by state](docs/assets/dashboard-delivery.png)
 
@@ -49,7 +49,7 @@ Needs Docker and [uv](https://docs.astral.sh/uv/); `make setup` creates a Python
 
 ```bash
 make setup                          # .venv (Python 3.12) with the requirements
-python scripts/get_data.py --verify # after unzipping the Kaggle files into data/raw/olist/
+.venv/bin/python scripts/get_data.py --verify   # after unzipping the Kaggle files into data/raw/olist/
 make db                             # PostgreSQL 15 in Docker (compose.yaml)
 make pipeline                       # tables, load, quality gate, keys, views: about 4 s
 make app                            # dashboard on http://localhost:8501
