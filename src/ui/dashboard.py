@@ -21,6 +21,7 @@ CHART_HEIGHT = 320
 SPARK_MONTHS = 12
 ALL_TIME = "All time"
 CHART_CONFIG = {"displayModeBar": False}
+GMV_HOVER = "%{y}<br>R$ %{x:,.0f}<extra></extra>"
 
 
 def _dark() -> bool:
@@ -151,17 +152,19 @@ def render_kpis(snapshot: KpiSnapshot | None, monthly: pd.DataFrame) -> None:
 
 @st.fragment
 def render_trends(monthly: pd.DataFrame) -> None:
-    choices = periods(monthly)
-    if len(choices) == 1:
+    if complete_months(monthly).empty:
         st.info("Not enough monthly data to draw trends.", icon=":material/hourglass_empty:")
         return
+    choices = periods(monthly)
     head, picker = st.columns([3, 2], vertical_alignment="bottom")
     head.subheader("Monthly trends")
-    period = picker.segmented_control(
-        "Period", choices, default=ALL_TIME, label_visibility="collapsed", key="trend_period"
-    )
+    period = ALL_TIME
+    if len(choices) > 1:
+        period = picker.segmented_control(
+            "Period", choices, default=ALL_TIME, label_visibility="collapsed", key="trend_period"
+        )
+        st.caption("The period applies to the two charts below; the cards above always show the latest month.")
     months = months_for_period(monthly, period)
-    st.caption("The period applies to the two charts below; the cards above always show the latest month.")
     left, right = st.columns(2)
     with left, st.container(border=True):
         st.markdown(":material/bar_chart: **Delivered GMV by purchase month**")
@@ -178,9 +181,11 @@ def render_trends(monthly: pd.DataFrame) -> None:
         st.caption(f"{dropped} edge months with fewer than {MIN_MONTH_ORDERS} orders are left out of the charts.")
 
 
-def _ranked_bar(frame: pd.DataFrame, label: str, color: str, hover: str, x_title: str) -> None:
+def _ranked_bar(frame: pd.DataFrame, label: str, color: str, hover: str, x_title: str, text: str) -> None:
     fig = px.bar(frame, x=frame.columns[1], y=label, orientation="h", color_discrete_sequence=[color])
-    fig.update_traces(hovertemplate=hover)
+    # Value labels on the bars, so the ranking can be read without hovering.
+    fig.update_traces(hovertemplate=hover, texttemplate=text, textposition="outside", cliponaxis=False)
+    fig.update_xaxes(range=[0, frame[frame.columns[1]].max() * 1.25])  # room for the longest label
     _chart(fig, None, x_title)
 
 
@@ -193,14 +198,16 @@ def render_breakdowns(categories: pd.DataFrame, states: pd.DataFrame) -> None:
         else:
             top = categories.head(10).sort_values("gmv")
             top = pd.DataFrame({"category": top["category_english"].str.replace("_", " "), "gmv": top["gmv"]})
-            _ranked_bar(top, "category", _accent(), "%{y}<br>R$ %{x:,.0f}<extra></extra>", "GMV (R$)")
+            _ranked_bar(top, "category", _accent(), GMV_HOVER, "GMV (R$)", "R$ %{x:.3s}")
     with right, st.container(border=True):
         st.markdown(":material/map: **Top 10 customer states by delivered GMV**")
         if states.empty:
             st.info("No state data.", icon=":material/info:")
         else:
             top = states.head(10).sort_values("gmv")[["customer_state", "gmv"]]
-            _ranked_bar(top, "customer_state", _accent(), "%{y}<br>R$ %{x:,.0f}<extra></extra>", "GMV (R$)")
+            _ranked_bar(
+                top, "customer_state", _accent(), "%{y}<br>R$ %{x:,.0f}<extra></extra>", "GMV (R$)", "R$ %{x:.3s}"
+            )
 
 
 def render_findings(lines: list[str]) -> None:
@@ -232,6 +239,7 @@ def render_delivery(monthly: pd.DataFrame, states: pd.DataFrame) -> None:
                 _second(),
                 "%{y}<br>%{x:.1f}% late<extra></extra>",
                 "Late deliveries (%)",
+                "%{x:.1f}%",
             )
     st.caption(
         "On time means delivered on or before the estimated day shown at purchase, counted over delivered "
@@ -282,13 +290,12 @@ def findings(monthly: pd.DataFrame, categories: pd.DataFrame, states: pd.DataFra
 def render_monthly_table(monthly: pd.DataFrame) -> None:
     table = add_ratios(monthly).sort_values("purchase_month", ascending=False)
     table[["aov", "on_time_rate"]] = table[["aov", "on_time_rate"]].astype(float)
-    table["gmv"] = table["gmv"].astype(float).round()
     columns = ["purchase_month", "orders_placed", "delivered_orders", "gmv", "aov", "on_time_rate"]
     head, action = st.columns([4, 1], vertical_alignment="bottom")
     head.subheader("Every purchase month")
     action.download_button(
         "CSV",
-        table[columns].to_csv(index=False),
+        table[columns].to_csv(index=False),  # full precision; only the on-screen GMV is rounded
         file_name="olist_monthly_kpis.csv",
         mime="text/csv",
         icon=":material/download:",
@@ -296,7 +303,7 @@ def render_monthly_table(monthly: pd.DataFrame) -> None:
         width="stretch",
     )
     st.dataframe(
-        table[columns],
+        table[columns].assign(gmv=table["gmv"].astype(float).round()),
         hide_index=True,
         width="stretch",
         height=35 * (len(table) + 1) + 3,
