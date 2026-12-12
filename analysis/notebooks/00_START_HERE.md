@@ -21,8 +21,8 @@ This repository contains a **structured, end-to-end analytical system** built on
    (see docs/runbook.md for database setup instructions)
 2. Python environment with all dependencies installed:
    pip install -r requirements.txt
-3. A .env file at analysis/.env containing:
-   DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD
+3. Connection settings in DB_* variables or a .env file at the repository
+   root (copy .env.example); the defaults match compose.yaml
 ```
 
 ### Recommended Execution Order
