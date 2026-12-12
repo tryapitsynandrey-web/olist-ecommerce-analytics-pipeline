@@ -11,7 +11,7 @@
 *   **Returns and Refunds:** The `order_status` tracks `canceled` and `unavailable` but lacks explicit lifecycle tracking for post-delivery returns, refunds, or chargebacks. True net revenue is likely overstated.
 
 ## Risks
-*   **Brittle Ingestion:** Relying purely on structural `COPY` means any upstream schema shift in the raw CSVs will decisively break the entire pipeline.
+*   **Brittle Ingestion:** The loader expects the exact column order of the Kaggle files; a changed export fails the load or the quality gate, and nothing is committed.
 *   **Review Bias:** Satisfied customers commonly do not leave reviews, whilst disgruntled customers facing delayed SLAs are highly motivated to leave 1-star reviews. The average review score is likely pulled downward by negativity bias.
 
 ## Recommended Next Analyses
@@ -25,5 +25,4 @@
 *   **Refund Ledger:** Incorporate the finance reconciliation ledger to adjust Gross Revenue to Net Revenue accurately.
 
 ## Potential Product / Business Actions
-*   **Boleto Restructuring:** The high cancellation rate of 'boleto' (voucher) payments requires product friction adjustments. Implement shorter expiry windows or mandate partial upfront card holds for high-value items.
-*   **Geo-SLA Adjustments:** SLA algorithms for northern states consistently fail. The estimated delivery date formula must dynamically pad extra transit days for notoriously delayed zip codes to artificially stabilize customer expectations and protect review scores.
+See [recommendations.md](recommendations.md): each suggestion there is tied to a query and a measured number.
