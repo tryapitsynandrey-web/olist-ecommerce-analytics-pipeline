@@ -135,8 +135,8 @@ def render_delivery(monthly: pd.DataFrame, states: pd.DataFrame) -> None:
             fig.update_traces(hovertemplate="%{y}<br>%{x:.1f}% late<extra></extra>")
             st.plotly_chart(_style(fig, None, "Late deliveries (%)"), width="stretch")
     st.caption(
-        "On time means delivered to the customer on or before the estimated date shown at purchase. "
-        "Delivered orders with a missing delivery date are excluded from both numerator and denominator."
+        "On time means delivered on or before the estimated day shown at purchase, counted over delivered "
+        "orders that have both dates; the state chart uses the same orders."
     )
 
 
@@ -169,7 +169,7 @@ def findings(monthly: pd.DataFrame, categories: pd.DataFrame, states: pd.DataFra
         lines.append(f"{top_state['customer_state']} customers account for {share:.1f}% of delivered GMV.")
     on_time = overall_on_time_rate(monthly)
     if on_time is not None:
-        lines.append(f"Across the whole period, {on_time:.1f}% of delivered orders arrived on time.")
+        lines.append(f"Across the whole period, {on_time:.1f}% of dated deliveries arrived on time.")
     late = _late_by_state(states)
     if not late.empty:
         worst = late.iloc[-1]

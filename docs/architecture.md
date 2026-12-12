@@ -4,7 +4,7 @@ SQL does the modelling and the checks; Python only moves files into PostgreSQL, 
 
 ```mermaid
 flowchart LR
-    csv["data/raw/olist/*.csv<br/>(8 files, SHA-256 checked)"] --> load
+    csv["data/raw/olist/*.csv<br/>(8 files; get_data.py checks SHA-256)"] --> load
     subgraph tx["python -m src.pipeline (one transaction)"]
         ddl["sql/ddl 01-02<br/>schema + tables"] --> load["COPY from sql/load"]
         load --> dq["sql/tests<br/>quality gate"]

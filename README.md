@@ -18,13 +18,13 @@ It is a personal portfolio project. The data is Olist's public sample, not a cli
 | Do late deliveries get worse reviews? | `sql/analysis/04_review_score_drivers.sql` |
 | Which payment types dominate, and which get cancelled? | `sql/analysis/05_payment_type_behavior.sql` |
 
-On the full dataset: delivered GMV peaked in November 2017 at R$ 1.15M, São Paulo customers account for 37.4% of delivered GMV, and 93.2% of delivered orders arrived on or before the day promised at purchase. The worst state for lateness with at least 500 deliveries is Maranhão (MA), 17.4% late. These numbers come from the dashboard, which computes them from the database on every load.
+On the full dataset: delivered GMV peaked in November 2017 at R$ 1.15M, São Paulo customers account for 37.4% of delivered GMV, and 93.2% of delivered orders with a recorded delivery date arrived on or before the day promised at purchase. Among states with at least 500 such deliveries, Maranhão (MA) is the latest, 17.4%. The dashboard computes these from the database (query results are cached for an hour).
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    csv["8 Olist CSVs<br/>(SHA-256 checked)"] --> load
+    csv["8 Olist CSVs"] --> load
     subgraph tx["python -m src.pipeline: one transaction"]
         ddl["tables"] --> load["COPY"] --> dq["quality gate<br/>sql/tests"]
         dq -->|pass| keys["keys + indexes"] --> views["views"]
@@ -45,17 +45,17 @@ More detail: [docs/architecture.md](docs/architecture.md), [docs/metric_definiti
 
 ## Running it
 
-Needs Docker and Python 3.11 to 3.13. No local `psql`.
+Needs Docker and [uv](https://docs.astral.sh/uv/); `make setup` creates a Python 3.12 environment. No local `psql`. Without uv: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt` with Python 3.11 to 3.13.
 
 ```bash
-make setup                          # .venv with the requirements
+make setup                          # .venv (Python 3.12) with the requirements
 python scripts/get_data.py --verify # after unzipping the Kaggle files into data/raw/olist/
 make db                             # PostgreSQL 15 in Docker (compose.yaml)
 make pipeline                       # tables, load, quality gate, keys, views: about 4 s
 make app                            # dashboard on http://localhost:8501
 ```
 
-The dataset is on Kaggle as [olistbr/brazilian-ecommerce](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce). Without a Kaggle login, `make data` downloads the same eight files from a public Hugging Face copy pinned to one commit and rejects any file whose checksum differs.
+The dataset is on Kaggle as [olistbr/brazilian-ecommerce](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce). Without a Kaggle login, `make data` downloads the same eight files from a public Hugging Face copy pinned to one commit and rejects any file whose checksum differs. The checksum check is this separate step; the pipeline itself only checks that the files exist, so it also runs on other Olist-shaped CSVs such as the test fixtures.
 
 Connection settings come from `DB_*` variables; copy `.env.example` to `.env` to change them. If port 5432 is busy, set `DB_PORT` there.
 

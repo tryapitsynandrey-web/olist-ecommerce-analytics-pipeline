@@ -11,7 +11,8 @@ SELECT
     EXTRACT(EPOCH FROM (order_delivered_customer_date - order_purchase_timestamp))/86400.0 as actual_delivery_days,
     -- Days from purchase to the promised delivery date; used as the SLA baseline.
     EXTRACT(EPOCH FROM (order_estimated_delivery_date - order_purchase_timestamp))/86400.0 as estimated_delivery_days,
-    -- Positive values indicate SLA breach; negative values indicate early delivery.
+    -- Fractional days after (positive) or before (negative) midnight of the promised day; a same-day
+    -- delivery is positive here but still on time in is_delayed, which compares calendar days.
     EXTRACT(EPOCH FROM (order_delivered_customer_date - order_estimated_delivery_date))/86400.0 as delay_vs_estimate_days,
     -- TRUE when the customer received the order on a later day than the promised date (the estimate
     -- is stored as midnight, so a timestamp comparison would mark same-day deliveries late).
