@@ -28,3 +28,5 @@ analysis/figures/*.pdf
 *.swp
 *.swo
 *.swn
+
+.venv

@@ -21,11 +21,10 @@ import os
 
 import psycopg2
 import psycopg2.extensions
-
 from dotenv import load_dotenv
 
-# Load .env from the analysis/ directory (one level up from this utils/ package).
-_ENV_PATH = os.path.join(os.path.dirname(__file__), "..", ".env")
+# Load .env from the repository root, shared with the pipeline and the dashboard.
+_ENV_PATH = os.path.join(os.path.dirname(__file__), "..", "..", ".env")
 load_dotenv(dotenv_path=_ENV_PATH, override=False)
 
 
